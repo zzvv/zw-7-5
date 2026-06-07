@@ -133,12 +133,160 @@ export const useEditorStore = defineStore('editor', () => {
     selectedIds.value = []
   }
 
+  function getWidgetBounds(widgetList) {
+    if (!widgetList.length) return { x: 0, y: 0, width: 0, height: 0 }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const w of widgetList) {
+      if (w.x < minX) minX = w.x
+      if (w.y < minY) minY = w.y
+      if (w.x + w.width > maxX) maxX = w.x + w.width
+      if (w.y + w.height > maxY) maxY = w.y + w.height
+    }
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  }
+
+  function groupSelected() {
+    if (selectedIds.value.length < 2) return
+    snapshot()
+    const toGroup = widgets.value.filter(w => selectedIds.value.includes(w.id))
+    const bounds = getWidgetBounds(toGroup)
+    const children = toGroup.map(w => ({
+      ...w,
+      x: w.x - bounds.x,
+      y: w.y - bounds.y
+    }))
+    const groupId = genId()
+    const group = {
+      id: groupId,
+      type: 'group',
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      rotate: 0,
+      zIndex: maxZIndex.value + 1,
+      visible: true,
+      locked: false,
+      props: {},
+      children
+    }
+    widgets.value = widgets.value.filter(w => !selectedIds.value.includes(w.id))
+    widgets.value.push(group)
+    selectedIds.value = [groupId]
+  }
+
+  function ungroupSelected() {
+    const groups = widgets.value.filter(w => selectedIds.value.includes(w.id) && w.type === 'group')
+    if (!groups.length) return
+    snapshot()
+    const newWidgets = []
+    for (const w of widgets.value) {
+      if (selectedIds.value.includes(w.id) && w.type === 'group') {
+        for (const child of w.children) {
+          newWidgets.push({
+            ...child,
+            x: child.x + w.x,
+            y: child.y + w.y,
+            zIndex: w.zIndex
+          })
+        }
+      } else {
+        newWidgets.push(w)
+      }
+    }
+    widgets.value = newWidgets
+    selectedIds.value = []
+  }
+
+  function isAnyGroupSelected() {
+    return widgets.value.some(w => selectedIds.value.includes(w.id) && w.type === 'group')
+  }
+
+  function canGroup() {
+    return selectedIds.value.length >= 2
+  }
+
+  function updateGroupChildren(groupId, childIndex, patch) {
+    const group = widgets.value.find(w => w.id === groupId)
+    if (!group || !group.children || !group.children[childIndex]) return
+    const child = group.children[childIndex]
+    if (patch.x !== undefined) child.x = patch.x
+    if (patch.y !== undefined) child.y = patch.y
+    if (patch.width !== undefined) child.width = patch.width
+    if (patch.height !== undefined) child.height = patch.height
+    if (patch.rotate !== undefined) child.rotate = patch.rotate
+    if (patch.visible !== undefined) child.visible = patch.visible
+    if (patch.locked !== undefined) child.locked = patch.locked
+    if (patch.props) child.props = { ...child.props, ...patch.props }
+  }
+
+  function resizeGroup(id, patch) {
+    const group = widgets.value.find(w => w.id === id)
+    if (!group || group.type !== 'group') return
+    const oldW = group.width
+    const oldH = group.height
+    const scaleX = patch.width ? patch.width / oldW : 1
+    const scaleY = patch.height ? patch.height / oldH : 1
+    if (patch.width !== undefined) group.width = patch.width
+    if (patch.height !== undefined) group.height = patch.height
+    if (patch.x !== undefined) {
+      const dx = patch.x - group.x
+      group.x = patch.x
+      for (const child of group.children) {
+        child.x += dx
+      }
+    }
+    if (patch.y !== undefined) {
+      const dy = patch.y - group.y
+      group.y = patch.y
+      for (const child of group.children) {
+        child.y += dy
+      }
+    }
+    if (scaleX !== 1 || scaleY !== 1) {
+      for (const child of group.children) {
+        child.x = child.x * scaleX
+        child.y = child.y * scaleY
+        child.width = child.width * scaleX
+        child.height = child.height * scaleY
+      }
+    }
+  }
+
+  function duplicateWidget(id) {
+    const w = widgets.value.find(i => i.id === id)
+    if (!w) return null
+    snapshot()
+    const clone = JSON.parse(JSON.stringify(w))
+    clone.id = genId()
+    clone.x += 20
+    clone.y += 20
+    clone.zIndex = maxZIndex.value + 1
+    if (clone.type === 'group' && clone.children) {
+      for (const child of clone.children) {
+        child.id = genId()
+      }
+    }
+    widgets.value.push(clone)
+    selectedIds.value = [clone.id]
+    return clone
+  }
+
+  function duplicateSelected() {
+    const ids = [...selectedIds.value]
+    for (const id of ids) {
+      duplicateWidget(id)
+    }
+  }
+
   // init snapshot
   snapshot()
 
   return {
     canvasWidth, canvasHeight, scale, widgets, selectedIds, selectedWidgets,
     addWidget, updateWidget, removeWidget, selectWidget, moveBy,
-    bringToFront, sendToBack, undo, redo, exportJSON, importJSON, clearCanvas, snapshot
+    bringToFront, sendToBack, undo, redo, exportJSON, importJSON, clearCanvas, snapshot,
+    groupSelected, ungroupSelected, isAnyGroupSelected, canGroup, updateGroupChildren, resizeGroup,
+    duplicateWidget, duplicateSelected
   }
 })

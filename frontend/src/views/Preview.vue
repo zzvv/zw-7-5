@@ -2,12 +2,26 @@
   <div class="preview-page">
     <div class="preview-canvas" :style="canvasStyle">
       <template v-for="w in data.widgets" :key="w.id">
-        <component
-          :is="getComponent(w.type)"
-          v-if="w.visible"
-          v-bind="w.props"
-          :style="{ position: 'absolute', left: w.x + 'px', top: w.y + 'px', width: w.width + 'px', height: w.height + 'px', zIndex: w.zIndex, transform: `rotate(${w.rotate}deg)` }"
-        />
+        <template v-if="w.visible">
+          <template v-if="w.type === 'group'">
+            <div :style="getGroupStyle(w)">
+              <template v-for="child in w.children" :key="child.id">
+                <component
+                  v-if="child.visible"
+                  :is="getComponent(child.type)"
+                  v-bind="child.props"
+                  :style="getChildStyle(child)"
+                />
+              </template>
+            </div>
+          </template>
+          <component
+            v-else
+            :is="getComponent(w.type)"
+            v-bind="w.props"
+            :style="getWidgetStyle(w)"
+          />
+        </template>
       </template>
     </div>
     <div class="preview-back">
@@ -32,6 +46,41 @@ const canvasStyle = ref({})
 const compMap = { text: TextWidget, image: ImageWidget, rect: RectWidget, 'chart-line': ChartWidget, 'chart-bar': ChartWidget, 'chart-pie': ChartWidget, number: NumberWidget, clock: ClockWidget, border: BorderWidget }
 
 function getComponent(type) { return compMap[type] || RectWidget }
+
+function getWidgetStyle(w) {
+  return {
+    position: 'absolute',
+    left: w.x + 'px',
+    top: w.y + 'px',
+    width: w.width + 'px',
+    height: w.height + 'px',
+    zIndex: w.zIndex,
+    transform: `rotate(${w.rotate}deg)`
+  }
+}
+
+function getGroupStyle(w) {
+  return {
+    position: 'absolute',
+    left: w.x + 'px',
+    top: w.y + 'px',
+    width: w.width + 'px',
+    height: w.height + 'px',
+    zIndex: w.zIndex,
+    transform: `rotate(${w.rotate}deg)`
+  }
+}
+
+function getChildStyle(child) {
+  return {
+    position: 'absolute',
+    left: child.x + 'px',
+    top: child.y + 'px',
+    width: child.width + 'px',
+    height: child.height + 'px',
+    transform: `rotate(${child.rotate}deg)`
+  }
+}
 
 function fitScale() {
   const sw = window.innerWidth / data.value.canvasWidth

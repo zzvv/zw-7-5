@@ -1,11 +1,21 @@
 <template>
   <div
     class="widget-wrap"
-    :class="{ selected }"
+    :class="{ selected, 'is-group': props.widget.type === 'group' }"
     :style="wrapStyle"
     @mousedown.stop="onMouseDown"
   >
-    <component :is="widgetComponent" v-bind="widget.props" />
+    <template v-if="props.widget.type === 'group'">
+      <template v-for="(child, idx) in props.widget.children" :key="child.id">
+        <component
+          v-if="child.visible"
+          :is="getChildComponent(child.type)"
+          v-bind="child.props"
+          :style="getChildStyle(child)"
+        />
+      </template>
+    </template>
+    <component v-else :is="widgetComponent" v-bind="props.widget.props" />
     <template v-if="selected">
       <div class="resize-handle n" @mousedown.stop="onResize($event, 'n')" />
       <div class="resize-handle s" @mousedown.stop="onResize($event, 's')" />
@@ -21,6 +31,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { useEditorStore } from '../stores/editor.js'
 import TextWidget from './widgets/TextWidget.vue'
 import ImageWidget from './widgets/ImageWidget.vue'
 import RectWidget from './widgets/RectWidget.vue'
@@ -29,23 +40,41 @@ import NumberWidget from './widgets/NumberWidget.vue'
 import ClockWidget from './widgets/ClockWidget.vue'
 import BorderWidget from './widgets/BorderWidget.vue'
 
+const store = useEditorStore()
+
 const props = defineProps({ widget: Object, selected: Boolean })
 const emit = defineEmits(['select', 'update', 'bring-to-front'])
 
+const compMap = {
+  text: TextWidget,
+  image: ImageWidget,
+  rect: RectWidget,
+  'chart-line': ChartWidget,
+  'chart-bar': ChartWidget,
+  'chart-pie': ChartWidget,
+  number: NumberWidget,
+  clock: ClockWidget,
+  border: BorderWidget
+}
+
 const widgetComponent = computed(() => {
-  const map = {
-    text: TextWidget,
-    image: ImageWidget,
-    rect: RectWidget,
-    'chart-line': ChartWidget,
-    'chart-bar': ChartWidget,
-    'chart-pie': ChartWidget,
-    number: NumberWidget,
-    clock: ClockWidget,
-    border: BorderWidget
-  }
-  return map[props.widget.type] || RectWidget
+  return compMap[props.widget.type] || RectWidget
 })
+
+function getChildComponent(type) {
+  return compMap[type] || RectWidget
+}
+
+function getChildStyle(child) {
+  return {
+    position: 'absolute',
+    left: child.x + 'px',
+    top: child.y + 'px',
+    width: child.width + 'px',
+    height: child.height + 'px',
+    transform: `rotate(${child.rotate}deg)`
+  }
+}
 
 const wrapStyle = computed(() => ({
   left: props.widget.x + 'px',
@@ -60,19 +89,26 @@ function onMouseDown(e) {
   emit('select', e.ctrlKey || e.metaKey)
   emit('bring-to-front')
   if (e.button !== 0) return
-  const startX = e.clientX
-  const startY = e.clientY
+  let lastX = e.clientX
+  let lastY = e.clientY
   const origX = props.widget.x
   const origY = props.widget.y
 
   const onMove = (ev) => {
-    const dx = (ev.clientX - startX)
-    const dy = (ev.clientY - startY)
-    emit('update', { x: origX + dx, y: origY + dy })
+    const dx = ev.clientX - lastX
+    const dy = ev.clientY - lastY
+    lastX = ev.clientX
+    lastY = ev.clientY
+    if (props.widget.type === 'group') {
+      store.moveBy(dx, dy)
+    } else {
+      emit('update', { x: props.widget.x + dx, y: props.widget.y + dy })
+    }
   }
   const onUp = () => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
+    store.snapshot()
   }
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
@@ -100,11 +136,16 @@ function onResize(e, dir) {
       patch.height = Math.max(20, origH - dy)
       patch.y = origY + dy
     }
-    emit('update', patch)
+    if (props.widget.type === 'group') {
+      store.resizeGroup(props.widget.id, patch)
+    } else {
+      emit('update', patch)
+    }
   }
   const onUp = () => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
+    store.snapshot()
   }
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
@@ -119,6 +160,10 @@ function onResize(e, dir) {
 .widget-wrap.selected {
   outline: 1px dashed #409eff;
 }
+.widget-wrap.is-group.selected {
+  outline: 2px dashed #ff9800;
+  outline-offset: 2px;
+}
 .resize-handle {
   position: absolute;
   width: 8px;
@@ -126,6 +171,9 @@ function onResize(e, dir) {
   background: #409eff;
   border: 1px solid #fff;
   z-index: 10;
+}
+.widget-wrap.is-group .resize-handle {
+  background: #ff9800;
 }
 .resize-handle.n { left: 50%; top: -4px; transform: translateX(-50%); cursor: n-resize; }
 .resize-handle.s { left: 50%; bottom: -4px; transform: translateX(-50%); cursor: s-resize; }

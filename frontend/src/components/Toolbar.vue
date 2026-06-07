@@ -13,11 +13,18 @@
         </el-button>
       </el-button-group>
       <el-divider direction="vertical" />
-      <el-button size="small" @click="copyWidget" :disabled="store.selectedIds.length === 0">
+      <el-button size="small" @click="copyWidget" :disabled="!hasSelection">
         <el-icon><CopyDocument /></el-icon> 复制
       </el-button>
-      <el-button size="small" @click="deleteWidget" :disabled="store.selectedIds.length === 0">
+      <el-button size="small" @click="deleteWidget" :disabled="!hasSelection">
         <el-icon><Delete /></el-icon> 删除
+      </el-button>
+      <el-divider direction="vertical" />
+      <el-button size="small" @click="groupWidgets" :disabled="!canGroup">
+        <el-icon><Grid /></el-icon> 成组
+      </el-button>
+      <el-button size="small" @click="ungroupWidgets" :disabled="!isAnyGroupSelected">
+        <el-icon><Crop /></el-icon> 解组
       </el-button>
       <el-divider direction="vertical" />
       <el-button size="small" @click="clearAll">
@@ -54,32 +61,42 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useEditorStore } from '../stores/editor.js'
-import { ArrowLeft, ArrowRight, CopyDocument, Delete, CircleClose, View, Download, Upload } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, CopyDocument, Delete, CircleClose, View, Download, Upload, Grid, Crop } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const store = useEditorStore()
 const router = useRouter()
 
 const canUndo = computed(() => store.historyIndex > 0)
-const canRedo = computed(() => store.historyIndex < store.history.length - 1)
+const canRedo = computed(() => {
+  const history = store.history || []
+  return store.historyIndex < history.length - 1
+})
+const hasSelection = computed(() => (store.selectedIds || []).length > 0)
+const canGroup = computed(() => (store.selectedIds || []).length >= 2)
+const isAnyGroupSelected = computed(() => {
+  const widgets = store.selectedWidgets || []
+  return widgets.some(w => w && w.type === 'group')
+})
 
 function copyWidget() {
-  for (const id of store.selectedIds) {
-    const w = store.widgets.find(i => i.id === id)
-    if (w) {
-      store.addWidget(w.type, w.x + 20, w.y + 20, {
-        width: w.width,
-        height: w.height,
-        props: JSON.parse(JSON.stringify(w.props))
-      })
-    }
-  }
+  store.duplicateSelected()
 }
 
 function deleteWidget() {
   for (const id of [...store.selectedIds]) {
     store.removeWidget(id)
   }
+}
+
+function groupWidgets() {
+  store.groupSelected()
+  ElMessage.success('已成组')
+}
+
+function ungroupWidgets() {
+  store.ungroupSelected()
+  ElMessage.success('已解组')
 }
 
 function clearAll() {
