@@ -236,13 +236,19 @@ export const useEditorStore = defineStore('editor', () => {
     let newH = patch.height !== undefined ? patch.height : oldH
     let newX = patch.x !== undefined ? patch.x : oldX
     let newY = patch.y !== undefined ? patch.y : oldY
-    if (newW < MIN_SIZE) {
-      newW = MIN_SIZE
-      if (fromLeft) newX = oldRight - MIN_SIZE
+    const clampedW = Math.max(MIN_SIZE, newW)
+    const clampedH = Math.max(MIN_SIZE, newH)
+    if (clampedW !== newW) {
+      newW = clampedW
     }
-    if (newH < MIN_SIZE) {
-      newH = MIN_SIZE
-      if (fromTop) newY = oldBottom - MIN_SIZE
+    if (clampedH !== newH) {
+      newH = clampedH
+    }
+    if (fromLeft) {
+      newX = oldRight - newW
+    }
+    if (fromTop) {
+      newY = oldBottom - newH
     }
     const scaleX = newW / oldW
     const scaleY = newH / oldH

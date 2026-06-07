@@ -121,20 +121,39 @@ function onResize(e, dir) {
   const origH = props.widget.height
   const origX = props.widget.x
   const origY = props.widget.y
+  const origRight = origX + origW
+  const origBottom = origY + origH
+  const MIN_SIZE = 20
 
   const onMove = (ev) => {
     const dx = ev.clientX - startX
     const dy = ev.clientY - startY
     let patch = {}
-    if (dir.includes('e')) patch.width = Math.max(20, origW + dx)
-    if (dir.includes('s')) patch.height = Math.max(20, origH + dy)
+    if (dir.includes('e')) {
+      patch.width = Math.max(MIN_SIZE, origW + dx)
+    }
+    if (dir.includes('s')) {
+      patch.height = Math.max(MIN_SIZE, origH + dy)
+    }
     if (dir.includes('w')) {
-      patch.width = Math.max(20, origW - dx)
-      patch.x = origX + dx
+      const targetW = origW - dx
+      if (targetW >= MIN_SIZE) {
+        patch.width = targetW
+        patch.x = origX + dx
+      } else {
+        patch.width = MIN_SIZE
+        patch.x = origRight - MIN_SIZE
+      }
     }
     if (dir.includes('n')) {
-      patch.height = Math.max(20, origH - dy)
-      patch.y = origY + dy
+      const targetH = origH - dy
+      if (targetH >= MIN_SIZE) {
+        patch.height = targetH
+        patch.y = origY + dy
+      } else {
+        patch.height = MIN_SIZE
+        patch.y = origBottom - MIN_SIZE
+      }
     }
     if (props.widget.type === 'group') {
       store.resizeGroup(props.widget.id, patch)
