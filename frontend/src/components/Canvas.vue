@@ -104,11 +104,17 @@ const selectBoxStyle = computed(() => {
   }
 })
 
+function overlapsBox(w, sx, sy, ex, ey) {
+  const wx1 = w.x, wy1 = w.y, wx2 = w.x + w.width, wy2 = w.y + w.height
+  return !(wx2 < sx || wx1 > ex || wy2 < sy || wy1 > ey)
+}
+
 function onStageMouseDown(e) {
   if (e.button !== 0) return
   const rect = e.currentTarget.getBoundingClientRect()
   const x = (e.clientX - rect.left) / store.scale
   const y = (e.clientY - rect.top) / store.scale
+  const multiSelect = e.shiftKey || e.ctrlKey || e.metaKey
   isSelecting.value = true
   selectStart.value = { x, y }
   selectEnd.value = { x, y }
@@ -122,15 +128,26 @@ function onStageMouseDown(e) {
     isSelecting.value = false
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
-    // select widgets inside box
     const sx = Math.min(selectStart.value.x, selectEnd.value.x)
     const sy = Math.min(selectStart.value.y, selectEnd.value.y)
     const ex = Math.max(selectStart.value.x, selectEnd.value.x)
     const ey = Math.max(selectStart.value.y, selectEnd.value.y)
-    const ids = store.widgets
-      .filter(w => w.x >= sx && w.y >= sy && (w.x + w.width) <= ex && (w.y + w.height) <= ey)
+    const boxW = ex - sx
+    const boxH = ey - sy
+    if (boxW < 3 && boxH < 3) {
+      if (!multiSelect) store.selectedIds = []
+      return
+    }
+    const newIds = store.widgets
+      .filter(w => w.visible && overlapsBox(w, sx, sy, ex, ey))
       .map(w => w.id)
-    if (ids.length) store.selectedIds = ids
+    if (multiSelect) {
+      const merged = new Set([...store.selectedIds])
+      for (const id of newIds) merged.add(id)
+      store.selectedIds = [...merged]
+    } else {
+      store.selectedIds = newIds
+    }
   }
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)

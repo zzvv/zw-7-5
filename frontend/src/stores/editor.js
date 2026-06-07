@@ -220,36 +220,42 @@ export const useEditorStore = defineStore('editor', () => {
     if (patch.props) child.props = { ...child.props, ...patch.props }
   }
 
-  function resizeGroup(id, patch) {
+  function resizeGroup(id, dx, dy, dir) {
     const group = widgets.value.find(w => w.id === id)
     if (!group || group.type !== 'group') return
-    const oldW = group.width
-    const oldH = group.height
-    const scaleX = patch.width ? patch.width / oldW : 1
-    const scaleY = patch.height ? patch.height / oldH : 1
-    if (patch.width !== undefined) group.width = patch.width
-    if (patch.height !== undefined) group.height = patch.height
-    if (patch.x !== undefined) {
-      const dx = patch.x - group.x
-      group.x = patch.x
-      for (const child of group.children) {
-        child.x += dx
-      }
+    const oldGroupX = group.x
+    const oldGroupY = group.y
+    const oldGroupW = group.width
+    const oldGroupH = group.height
+    let newGroupX = oldGroupX
+    let newGroupY = oldGroupY
+    let newGroupW = oldGroupW
+    let newGroupH = oldGroupH
+    if (dir.includes('e')) {
+      newGroupW = Math.max(20, oldGroupW + dx)
     }
-    if (patch.y !== undefined) {
-      const dy = patch.y - group.y
-      group.y = patch.y
-      for (const child of group.children) {
-        child.y += dy
-      }
+    if (dir.includes('s')) {
+      newGroupH = Math.max(20, oldGroupH + dy)
     }
-    if (scaleX !== 1 || scaleY !== 1) {
-      for (const child of group.children) {
-        child.x = child.x * scaleX
-        child.y = child.y * scaleY
-        child.width = child.width * scaleX
-        child.height = child.height * scaleY
-      }
+    if (dir.includes('w')) {
+      newGroupW = Math.max(20, oldGroupW - dx)
+      newGroupX = oldGroupX + oldGroupW - newGroupW
+    }
+    if (dir.includes('n')) {
+      newGroupH = Math.max(20, oldGroupH - dy)
+      newGroupY = oldGroupY + oldGroupH - newGroupH
+    }
+    const scaleX = newGroupW / oldGroupW
+    const scaleY = newGroupH / oldGroupH
+    group.x = newGroupX
+    group.y = newGroupY
+    group.width = newGroupW
+    group.height = newGroupH
+    for (const child of group.children) {
+      child.x = child.x * scaleX
+      child.y = child.y * scaleY
+      child.width = child.width * scaleX
+      child.height = child.height * scaleY
     }
   }
 
